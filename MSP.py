@@ -5,8 +5,9 @@ import folium
 from scipy.signal import butter, filtfilt
 from streamlit_folium import st_folium
 
-#======Settings======
 
+#======Settings======
+st.set_page_config(layout="wide")
 BASE = "https://raw.githubusercontent.com/Sahid1981/ModileSensorProject/main/"
 COMPONENT = 'Linear Acceleration y (m/s^2)'
 DATASETS = {"2+2+2 measurement": "measurement", "Dog walk": "dogwalk"}
@@ -22,8 +23,11 @@ def read_data(folder):
     polar = pd.read_csv(f"{BASE}{folder}/Polar.csv", skiprows=2)
     polar_sum = pd.read_csv(f"{BASE}{folder}/Polar.csv", nrows=1)
     polar['Time (s)'] = pd.to_timedelta(polar['Time']).dt.total_seconds()
+    polar_gps = pd.read_xml(f"{BASE}{folder}/Polar.gpx", xpath ='.//gpx:trkpt', namespaces={'gpx': 'http://www.topografix.com/GPX/1/1'}, parser='etree')
+    polar_gps = polar_gps.rename(columns={'lat': LAT, 'lon': LON})
+    polar_gps['Time (s)'] = (pd.to_datetime(polar_gps['time']) - pd.to_datetime(polar_gps['time']).iloc[0]).dt.total_seconds()
 
-    return acc, loc, polar, polar_sum
+    return acc, loc, polar, polar_sum, polar_gps
 
 def filter_data(data, cutoff, fs, order, btype):
     nyq = fs / 2
@@ -79,7 +83,7 @@ def draw_map(loc):
 
 #====== Select Dataset ======
 
-st.title("phone sensors vs polar sensors")
+st.markdown("<div style='text-align: center'><h1>Phone sensors vs Polar sensors<h1/></div>", unsafe_allow_html=True)
 measurement = st.selectbox("Choose data", list(DATASETS.keys()))
 acc, loc, polar, polar_sum = read_data(DATASETS[measurement])
 
@@ -88,6 +92,7 @@ acc, loc, polar, polar_sum = read_data(DATASETS[measurement])
 start, end = st.slider("Select time range (s)", min_value=acc['Time (s)'].min(), max_value=acc['Time (s)'].max(), value=(acc['Time (s)'].min(), acc['Time (s)'].max()))
 acc = trim_time(acc, start, end)
 loc = trim_time(loc, start, end)
+polar_gps = trim_time(polar_gps, start, end)
 loc=loc[(loc['Horizontal Accuracy (m)'] < 10)].reset_index(drop=True)
 t = acc['Time (s)'].values
 data = acc[COMPONENT].values
@@ -106,21 +111,33 @@ distance = gps_distance(loc)
 T_gps = loc['Time (s)'].max() - loc['Time (s)'].min()
 avr_speed = (distance / T_gps)
 step_len = distance / steps
-
+diff_pct = (steps_fourier - steps) / steps * 100
 
 #====== View ======
 
-st.write("Steps (filtered): ", f"{steps:.0f}")
-st.write("Steps (Fourier): ", f"{steps_fourier:.0f}")
-st.write("Distance: ", f"{distance/1000:.2f} km")
-st.write("Average speed: ", f"{avr_speed*3.6:.1f} km/h")
-st.write("Step length: ", f"{step_len*100:.0f} cm")
-st.subheader("Map")
-st_folium(draw_map(loc), width=900, height=600)
-st.subheader("Acceleration (raw)")
-st.info("I chose **y-axis** because my phone was in my chest pocket in upright position. **Y-axis** was also the clearest in the data")
-st.line_chart(acc.iloc[::10], x='Time (s)', y=[COMPONENT])
-st.subheader("Acceleration (filtered)")
-st.line_chart(filtered_df[::10], x='Time (s)', y=f'Filtered {COMPONENT}')
-st.subheader("Power spectral density")
-st.line_chart(power, x='Frequency (Hz)', y='Power')
+st.markdown("<div style='text-align: center'><h2>Results</h2></div>", unsafe_allow_html=True)
+phone, polar_col =st.columns(2)
+col1, col2 = phone.columns(2) 
+col3, col4= polar_col.columns(2)
+phone.markdown("**Phone (Phyphox)**")
+col1.metric("Steps (filtered)", f"{steps:.0f}", help="Zero crossings of the low/high-pass filtered y-acceleration divided by 2")
+col1.metric("Steps (Fourier)", f"{steps_fourier:.0f}", help="Dominant frequency x duration")
+col2.metric("Distance", f"{distance/1000:.2f} km")
+col2.metric("Average speed", f"{avr_speed*3.6:.1f} km/h")
+col2.metric("Step length", f"{step_len*100:.0f} cm", help="GPS distance / steps (filtered)")
+polar_col.markdown("**Polar**")
+phone.info(f"The methods differ by {diff_pct:.1f} %. The Fourier method uses one dominant step frequency ({f_max:.2f} Hz) for the whole time range, so it works best when the pace is constant. The more the pace varies, the larger the difference. The filtered method counts each step individually.")
+st.divider()
+st.markdown("<div style='text-align: center'><h2>Map</h2></div>", unsafe_allow_html=True)
+left, right = st.columns(2)
+with left:
+    st_folium(draw_map(loc), use_container_width=True, height=600, key="phone_map")
+    st.subheader("Acceleration (raw)")
+    st.info("I chose **y-axis** because my phone was in my chest pocket in upright position. **Y-axis** was also the clearest in the data")
+    st.line_chart(acc.iloc[::10], x='Time (s)', y=[COMPONENT])
+    st.subheader("Acceleration (filtered)")
+    st.line_chart(filtered_df[::10], x='Time (s)', y=f'Filtered {COMPONENT}')
+    st.subheader("Power spectral density")
+    st.line_chart(power, x='Frequency (Hz)', y='Power')
+with right:
+    st_folium(draw_map(polar_gps), use_container_width=True, height=600, key="polar_map")
