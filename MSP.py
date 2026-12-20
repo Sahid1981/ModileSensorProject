@@ -92,7 +92,7 @@ def polar_analysis(polar):
 
 #====== Select Dataset ======
 
-st.markdown("<div style='text-align: center'><h1>Phone sensors vs Polar sensors<h1/></div>", unsafe_allow_html=True)
+st.markdown("<div style='text-align: center'><h1>Phone sensors vs Polar sensors</h1></div>", unsafe_allow_html=True)
 measurement = st.selectbox("Choose data", list(DATASETS.keys()))
 acc, loc, polar, polar_sum , polar_gps = read_data(DATASETS[measurement])
 
