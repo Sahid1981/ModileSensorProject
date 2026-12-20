@@ -7,7 +7,7 @@ from streamlit_folium import st_folium
 
 #======Settings======
 
-BASE = "./"
+BASE = "https://raw.githubusercontent.com/Sahid1981/ModileSensorProject/main/"
 COMPONENT = 'Linear Acceleration y (m/s^2)'
 DATASETS = {"2+2+2 measurement": "measurement", "Dog walk": "dogwalk"}
 LAT = 'Latitude (°)'
@@ -17,7 +17,7 @@ LON = 'Longitude (°)'
 
 @st.cache_data
 def read_data(folder):
-    acc = pd.read_csv(f"{BASE}{folder}/Linear Acceleration.csv")
+    acc = pd.read_csv(f"{BASE}{folder}/Linear_Acceleration.csv")
     loc = pd.read_csv(f"{BASE}{folder}/Location.csv")
     polar = pd.read_csv(f"{BASE}{folder}/Polar.csv", skiprows=2)
     polar_sum = pd.read_csv(f"{BASE}{folder}/Polar.csv", nrows=1)
