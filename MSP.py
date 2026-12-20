@@ -80,12 +80,21 @@ def draw_map(loc):
 
     return m
 
+def polar_analysis(polar):
+    p_steps = polar['Cadence'].sum() / 60 * 2
+    p_distance = polar['Distances (m)'].max() - polar['Distances (m)'].min()
+    p_time = polar['Time (s)'].max() - polar['Time (s)'].min()
+    p_speed = p_distance / p_time
+    p_step_len = p_distance / p_steps
+    p_cadence = polar['Cadence'].mean() * 2
+
+    return p_steps, p_distance, p_speed, p_step_len, p_cadence
 
 #====== Select Dataset ======
 
 st.markdown("<div style='text-align: center'><h1>Phone sensors vs Polar sensors<h1/></div>", unsafe_allow_html=True)
 measurement = st.selectbox("Choose data", list(DATASETS.keys()))
-acc, loc, polar, polar_sum = read_data(DATASETS[measurement])
+acc, loc, polar, polar_sum , polar_gps = read_data(DATASETS[measurement])
 
 #====== Range, Filtering and Calculations ======
 
@@ -93,6 +102,7 @@ start, end = st.slider("Select time range (s)", min_value=acc['Time (s)'].min(),
 acc = trim_time(acc, start, end)
 loc = trim_time(loc, start, end)
 polar_gps = trim_time(polar_gps, start, end)
+polar = trim_time(polar, start, end)
 loc=loc[(loc['Horizontal Accuracy (m)'] < 10)].reset_index(drop=True)
 t = acc['Time (s)'].values
 data = acc[COMPONENT].values
@@ -112,11 +122,14 @@ T_gps = loc['Time (s)'].max() - loc['Time (s)'].min()
 avr_speed = (distance / T_gps)
 step_len = distance / steps
 diff_pct = (steps_fourier - steps) / steps * 100
+p_steps, p_distance, p_speed, p_step_len, p_cadence = polar_analysis(polar)
 
 #====== View ======
 
 st.markdown("<div style='text-align: center'><h2>Results</h2></div>", unsafe_allow_html=True)
 phone, polar_col =st.columns(2)
+phone.header("**Phone (Phyphox)**")
+polar_col.header("**Polar**")
 col1, col2 = phone.columns(2) 
 col3, col4= polar_col.columns(2)
 phone.markdown("**Phone (Phyphox)**")
@@ -126,18 +139,27 @@ col2.metric("Distance", f"{distance/1000:.2f} km")
 col2.metric("Average speed", f"{avr_speed*3.6:.1f} km/h")
 col2.metric("Step length", f"{step_len*100:.0f} cm", help="GPS distance / steps (filtered)")
 polar_col.markdown("**Polar**")
+col3.metric("Steps", f"{p_steps:.0f}", help="Sum of Polar cadence (single foot) / 60 x 2")
+col3.metric("Average cadence", f"{p_cadence:.0f} steps/min", help="Mean of Polar cadence x 2 (both feet)")
+col4.metric("Distance", f"{p_distance/1000:.2f} km")
+col4.metric("Average speed", f"{p_speed*3.6:.1f} km/h")
+col4.metric("Step length", f"{p_step_len*100:.0f} cm", help="Polar distance / Polar steps")
 phone.info(f"The methods differ by {diff_pct:.1f} %. The Fourier method uses one dominant step frequency ({f_max:.2f} Hz) for the whole time range, so it works best when the pace is constant. The more the pace varies, the larger the difference. The filtered method counts each step individually.")
 st.divider()
 st.markdown("<div style='text-align: center'><h2>Map</h2></div>", unsafe_allow_html=True)
 left, right = st.columns(2)
 with left:
     st_folium(draw_map(loc), use_container_width=True, height=600, key="phone_map")
-    st.subheader("Acceleration (raw)")
+    st.subheader("Phone: Acceleration (raw)")
     st.info("I chose **y-axis** because my phone was in my chest pocket in upright position. **Y-axis** was also the clearest in the data")
     st.line_chart(acc.iloc[::10], x='Time (s)', y=[COMPONENT])
-    st.subheader("Acceleration (filtered)")
+    st.subheader("Phone: Acceleration (filtered)")
     st.line_chart(filtered_df[::10], x='Time (s)', y=f'Filtered {COMPONENT}')
-    st.subheader("Power spectral density")
+    st.subheader("Phone: Power spectral density")
     st.line_chart(power, x='Frequency (Hz)', y='Power')
 with right:
     st_folium(draw_map(polar_gps), use_container_width=True, height=600, key="polar_map")
+    st.subheader("Polar: Speed")
+    st.line_chart(polar, x='Time (s)', y='Speed (km/h)')
+    st.subheader("Polar: Cadence (single foot, steps/min)")
+    st.line_chart(polar, x='Time (s)', y='Cadence')
